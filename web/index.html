@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A guided workspace for distilling teacher data into a deployable student model.">
+  <title>Distill Forge — guided model distillation</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0a0f11;
+      --surface: #11181b;
+      --surface-2: #172125;
+      --surface-3: #1d292d;
+      --line: #29363a;
+      --line-hot: #46595d;
+      --ink: #f1f3f1;
+      --muted: #9badb0;
+      --amber: #e7a24a;
+      --amber-2: #f5c77f;
+      --amber-soft: rgba(231, 162, 74, .13);
+      --teal: #69c3b5;
+      --teal-soft: rgba(105, 195, 181, .12);
+      --red: #e27b6c;
+      --red-soft: rgba(226, 123, 108, .12);
+      --radius: 18px;
+      --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      --sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      min-width: 320px;
+      margin: 0;
+      background:
+        radial-gradient(circle at 18% -10%, rgba(105, 195, 181, .09), transparent 30rem),
+        radial-gradient(circle at 88% 6%, rgba(231, 162, 74, .09), transparent 28rem),
+        var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      line-height: 1.55;
+    }
+    body::before {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      content: "";
+      background-image:
+        linear-gradient(rgba(255,255,255,.018) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,.018) 1px, transparent 1px);
+      background-size: 34px 34px;
+      mask-image: linear-gradient(to bottom, #000, transparent 72%);
+      pointer-events: none;
+    }
+    button, input, textarea, select { font: inherit; }
+    button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
+    button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, [tabindex]:focus-visible {
+      outline: 3px solid var(--teal);
+      outline-offset: 3px;
+    }
+    button { color: inherit; }
+    a { color: var(--teal); }
+    .skip-link {
+      position: fixed; left: 1rem; top: -5rem; z-index: 20;
+      padding: .7rem 1rem; border-radius: 10px; background: var(--ink); color: var(--bg); font-weight: 800;
+    }
+    .skip-link:focus { top: 1rem; }
+    .visually-hidden {
+      position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+    }
+
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+      min-height: 68px; padding: .8rem clamp(1rem, 4vw, 3.5rem);
+      border-bottom: 1px solid rgba(255,255,255,.07); background: rgba(10,15,17,.82);
+      backdrop-filter: blur(16px); position: sticky; top: 0; z-index: 10;
+    }
+    .brand { display: flex; align-items: center; gap: .72rem; min-width: 0; }
+    .brand-mark {
+      display: grid; place-items: center; width: 36px; height: 36px; flex: 0 0 auto;
+      border: 1px solid rgba(231,162,74,.45); border-radius: 10px;
+      background: linear-gradient(145deg, rgba(231,162,74,.2), rgba(105,195,181,.08));
+      color: var(--amber-2); font-family: var(--mono); font-weight: 900;
+      box-shadow: inset 0 0 18px rgba(231,162,74,.07);
+    }
+    .brand-copy strong { display: block; font-size: .86rem; letter-spacing: .13em; text-transform: uppercase; }
+    .brand-copy span { display: block; color: var(--muted); font-family: var(--mono); font-size: .66rem; }
+    .api-status {
+      display: inline-flex; align-items: center; gap: .45rem; min-height: 34px; padding: .35rem .72rem;
+      border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font: 700 .68rem/1 var(--mono);
+      letter-spacing: .05em; text-transform: uppercase;
+    }
+    .api-status::before { width: 7px; height: 7px; content: ""; border-radius: 50%; background: currentColor; }
+    .api-status.live { border-color: rgba(105,195,181,.45); color: var(--teal); }
+    .api-status.offline { border-color: rgba(231,162,74,.42); color: var(--amber-2); }
+
+    main { width: min(1240px, calc(100% - 2rem)); margin: 0 auto; padding: clamp(2.8rem, 7vw, 6rem) 0 5rem; }
+    .hero { max-width: 900px; margin-bottom: clamp(2.2rem, 5vw, 4rem); }
+    .eyebrow { margin: 0 0 .9rem; color: var(--teal); font: 700 .7rem/1.3 var(--mono); letter-spacing: .15em; text-transform: uppercase; }
+    h1 { max-width: 880px; margin: 0; font-size: clamp(2.25rem, 7vw, 5.15rem); line-height: .98; letter-spacing: -.055em; }
+    .hero-copy { max-width: 680px; margin: 1.25rem 0 0; color: var(--muted); font-size: clamp(1rem, 2vw, 1.15rem); }
+    .flowline { display: flex; align-items: center; gap: .6rem; margin-top: 1.5rem; color: var(--muted); font: 700 .69rem/1 var(--mono); text-transform: uppercase; letter-spacing: .08em; }
+    .flowline span { padding: .5rem .65rem; border: 1px solid var(--line); border-radius: 8px; background: rgba(17,24,27,.72); }
+    .flowline b { color: var(--amber); font-weight: 500; }
+
+    .offline-banner {
+      display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .8rem;
+      margin-bottom: 1rem; padding: .85rem 1rem; border: 1px solid rgba(231,162,74,.4);
+      border-radius: 14px; background: var(--amber-soft); color: var(--amber-2); font-size: .86rem;
+    }
+    .offline-banner[hidden] { display: none; }
+    .offline-banner strong { font-family: var(--mono); font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; }
+    .offline-banner p { margin: 0; color: var(--ink); }
+
+    .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 340px; align-items: start; gap: 1rem; }
+    .panel { border: 1px solid var(--line); border-radius: var(--radius); background: rgba(17,24,27,.93); box-shadow: 0 22px 70px rgba(0,0,0,.22); }
+    .conversation { min-width: 0; overflow: hidden; }
+    .panel-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+      min-height: 68px; padding: 1rem 1.15rem; border-bottom: 1px solid var(--line);
+    }
+    .panel-head h2, .summary h2 { margin: 0; font-size: .95rem; letter-spacing: -.01em; }
+    .step-label { color: var(--muted); font: 700 .68rem/1 var(--mono); text-transform: uppercase; letter-spacing: .07em; }
+    .progress-track { width: min(190px, 32vw); height: 4px; overflow: hidden; border-radius: 99px; background: var(--surface-3); }
+    .progress-fill { width: 12.5%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--teal), var(--amber)); transition: width .25s ease; }
+    .message-log {
+      display: flex; flex-direction: column; gap: 1rem; min-height: 370px; max-height: 560px;
+      padding: 1.15rem; overflow-y: auto; scroll-behavior: smooth;
+      scrollbar-color: var(--line-hot) transparent;
+    }
+    .message { display: flex; align-items: flex-start; gap: .7rem; max-width: min(88%, 660px); }
+    .message.user { align-self: flex-end; flex-direction: row-reverse; }
+    .avatar {
+      display: grid; place-items: center; width: 30px; height: 30px; flex: 0 0 auto;
+      border: 1px solid var(--line); border-radius: 9px; background: var(--surface-2);
+      color: var(--teal); font: 800 .64rem/1 var(--mono);
+    }
+    .user .avatar { color: var(--amber-2); }
+    .bubble { padding: .72rem .9rem; border: 1px solid var(--line); border-radius: 6px 15px 15px 15px; background: var(--bg); }
+    .user .bubble { border-color: rgba(231,162,74,.24); border-radius: 15px 6px 15px 15px; background: var(--amber-soft); }
+    .speaker { display: block; margin-bottom: .28rem; color: var(--muted); font: 700 .62rem/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+    .bubble p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .91rem; }
+
+    .action-dock { padding: 1.15rem; border-top: 1px solid var(--line); background: rgba(10,15,17,.5); }
+    .action-dock h3 { margin: 0 0 .35rem; font-size: 1rem; }
+    .action-help { margin: 0 0 .9rem; color: var(--muted); font-size: .82rem; }
+    .field { display: grid; gap: .42rem; margin-bottom: .85rem; }
+    label, legend { font-size: .78rem; font-weight: 750; }
+    textarea, input[type="text"], input[type="number"], select {
+      width: 100%; min-height: 46px; padding: .7rem .78rem; border: 1px solid var(--line-hot);
+      border-radius: 10px; background: var(--surface-2); color: var(--ink);
+    }
+    textarea { min-height: 96px; resize: vertical; }
+    fieldset { min-width: 0; margin: 0 0 .9rem; padding: 0; border: 0; }
+    legend { margin-bottom: .55rem; }
+    .form-row { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .75rem; }
+    .choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .65rem; }
+    .choice-grid.three { grid-template-columns: repeat(3, minmax(0,1fr)); }
+    .choice {
+      min-height: 88px; padding: .75rem; border: 1px solid var(--line); border-radius: 12px;
+      background: var(--surface-2); text-align: left; cursor: pointer; transition: border-color .15s, transform .15s, background .15s;
+    }
+    .choice:hover { transform: translateY(-1px); border-color: var(--line-hot); background: var(--surface-3); }
+    .choice.selected { border-color: var(--amber); background: var(--amber-soft); }
+    .choice strong { display: block; margin-bottom: .25rem; font-size: .86rem; }
+    .choice span { display: block; color: var(--muted); font-size: .74rem; line-height: 1.4; }
+    .choice .tag { display: inline-block; width: auto; margin-top: .45rem; color: var(--teal); font: 700 .62rem/1 var(--mono); text-transform: uppercase; }
+    .btn-row { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; margin-top: .9rem; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: .62rem .95rem;
+      border: 1px solid var(--line-hot); border-radius: 10px; background: var(--surface-2); color: var(--ink);
+      font-weight: 800; cursor: pointer; text-decoration: none;
+    }
+    .btn:hover { filter: brightness(1.08); }
+    .btn.primary { border-color: var(--amber); background: var(--amber); color: #201406; }
+    .btn.secondary { color: var(--teal); }
+    .btn.small { min-height: 34px; padding: .35rem .65rem; font-size: .72rem; }
+    .btn:disabled { cursor: not-allowed; filter: none; opacity: .43; }
+    .dropzone {
+      display: grid; place-items: center; min-height: 145px; padding: 1.1rem; border: 1.5px dashed var(--line-hot);
+      border-radius: 14px; background: var(--surface-2); text-align: center; cursor: pointer;
+    }
+    .dropzone:hover, .dropzone.drag { border-color: var(--teal); background: var(--teal-soft); }
+    .dropzone strong { display: block; margin-bottom: .25rem; }
+    .dropzone span { display: block; color: var(--muted); font-size: .78rem; }
+    .status-note, .error-note, .success-note, .estimate {
+      margin: .75rem 0 0; padding: .68rem .75rem; border: 1px solid var(--line); border-radius: 10px;
+      background: var(--surface-2); color: var(--muted); font-size: .78rem;
+    }
+    .error-note { border-color: rgba(226,123,108,.45); background: var(--red-soft); color: #ffc2b9; }
+    .success-note { border-color: rgba(105,195,181,.4); background: var(--teal-soft); color: #bfeee6; }
+    .estimate { border-color: rgba(231,162,74,.35); color: var(--amber-2); }
+    .check-card { position: relative; display: block; }
+    .check-card input { position: absolute; width: 1px; height: 1px; opacity: .001; }
+    .check-face {
+      display: block; min-height: 78px; padding: .7rem .75rem; border: 1px solid var(--line);
+      border-radius: 11px; background: var(--surface-2); cursor: pointer;
+    }
+    .check-card input:checked + .check-face { border-color: var(--amber); background: var(--amber-soft); }
+    .check-card input:focus-visible + .check-face { outline: 3px solid var(--teal); outline-offset: 3px; }
+    .check-face strong { display: block; font-size: .8rem; }
+    .check-face span { display: block; margin-top: .2rem; color: var(--muted); font-size: .7rem; }
+    .terms { display: flex; align-items: flex-start; gap: .62rem; margin-top: 1rem; color: var(--muted); font-size: .78rem; }
+    .terms input { width: 19px; height: 19px; flex: 0 0 auto; accent-color: var(--amber); }
+
+    .summary { position: sticky; top: 84px; padding: 1rem; }
+    .summary-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: .9rem; border-bottom: 1px solid var(--line); }
+    .summary-kicker { color: var(--amber); font: 700 .64rem/1 var(--mono); text-transform: uppercase; letter-spacing: .08em; }
+    .summary-list { margin: 0; }
+    .summary-row { display: grid; grid-template-columns: 1fr auto; gap: .65rem; padding: .78rem 0; border-bottom: 1px solid rgba(255,255,255,.055); }
+    .summary-row dt { color: var(--muted); font: 700 .63rem/1.25 var(--mono); text-transform: uppercase; letter-spacing: .06em; }
+    .summary-row dd { grid-column: 1; margin: .22rem 0 0; overflow-wrap: anywhere; font-size: .78rem; }
+    .summary-row button { grid-column: 2; grid-row: 1 / span 2; align-self: center; border: 0; background: none; color: var(--teal); font-size: .7rem; cursor: pointer; }
+    .summary-row .waiting { color: var(--muted); font-style: italic; }
+    .readiness { margin-top: 1rem; padding: .8rem; border: 1px solid var(--line); border-radius: 11px; background: var(--bg); }
+    .readiness strong { display: block; margin-bottom: .3rem; font-size: .75rem; }
+    .readiness p { margin: 0; color: var(--muted); font-size: .72rem; }
+
+    .pipeline { display: grid; gap: .45rem; margin: .8rem 0; padding: 0; list-style: none; }
+    .pipeline li { display: flex; align-items: center; gap: .6rem; color: var(--muted); font: 700 .7rem/1.25 var(--mono); text-transform: uppercase; }
+    .pipeline li::before { width: 10px; height: 10px; content: ""; border: 2px solid var(--line-hot); border-radius: 50%; }
+    .pipeline li.done { color: var(--ink); }
+    .pipeline li.done::before { border-color: var(--teal); background: var(--teal); }
+    .pipeline li.active { color: var(--amber-2); }
+    .pipeline li.active::before { border-color: var(--amber); box-shadow: 0 0 0 4px var(--amber-soft); }
+    .pipeline li.failed { color: var(--red); }
+    .pipeline li.failed::before { border-color: var(--red); background: var(--red); }
+    .artifact-list { display: grid; gap: .55rem; margin-top: 1rem; }
+    .artifact-link {
+      display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .72rem .8rem;
+      border: 1px solid rgba(105,195,181,.36); border-radius: 10px; background: var(--teal-soft);
+      color: var(--ink); font-size: .78rem; text-decoration: none;
+    }
+    .artifact-link span:last-child { color: var(--teal); font-family: var(--mono); }
+    footer { padding: 2.5rem 1rem; color: var(--muted); text-align: center; font: .68rem/1.5 var(--mono); }
+
+    @media (max-width: 900px) {
+      .workspace { grid-template-columns: 1fr; }
+      .summary { position: static; }
+      .summary-list { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); column-gap: 1rem; }
+    }
+    @media (max-width: 620px) {
+      main { width: min(100% - 1rem, 1240px); padding-top: 2.3rem; }
+      .brand-copy span { display: none; }
+      .api-status { max-width: 150px; }
+      .flowline { flex-wrap: wrap; }
+      .offline-banner { grid-template-columns: 1fr; }
+      .choice-grid, .choice-grid.three, .form-row { grid-template-columns: 1fr; }
+      .message { max-width: 96%; }
+      .message-log { min-height: 330px; max-height: 520px; }
+      .summary-list { grid-template-columns: 1fr; }
+      .panel-head { align-items: flex-start; flex-direction: column; }
+      .progress-track { width: 100%; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .001ms !important; animation-duration: .001ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#forgeWorkspace">Skip to the forge</a>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">DF</div>
+      <div class="brand-copy"><strong>Distill Forge</strong><span>teacher data → deployable student</span></div>
+    </div>
+    <div class="api-status" id="apiStatus" role="status" aria-live="polite">Checking forge</div>
+  </header>
+
+  <main id="forgeWorkspace">
+    <section class="hero" aria-labelledby="pageTitle">
+      <p class="eyebrow">Guided model workshop · JSON in, weights out</p>
+      <h1 id="pageTitle">Forge the model you need. One question at a time.</h1>
+      <p class="hero-copy">Bring teacher-generated JSON. The guide validates it, recommends a student, scopes the trainable adapter, checks your runtime, and returns only the artifacts your server actually produced.</p>
+      <div class="flowline" aria-label="Distillation flow"><span>Teacher JSON</span><b>→</b><span>QLoRA / LoRA</span><b>→</b><span>GGUF / adapter</span></div>
+    </section>
+
+    <section class="offline-banner" id="offlineBanner" hidden aria-live="polite">
+      <strong>Exploration only</strong>
+      <p>The API is unavailable. You can explore the setup and inspect JSON locally, but server validation, training, and downloads stay disabled. No model is being created.</p>
+      <button class="btn small" id="retryApi" type="button">Retry connection</button>
+    </section>
+
+    <div class="workspace">
+      <section class="panel conversation" aria-labelledby="conversationTitle">
+        <div class="panel-head">
+          <div><span class="step-label" id="stepLabel">Step 1 of 8</span><h2 id="conversationTitle">Build conversation</h2></div>
+          <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="progressFill"></div></div>
+        </div>
+        <div class="message-log" id="messageLog" role="log" aria-live="polite" aria-relevant="additions"></div>
+        <section class="action-dock" aria-labelledby="actionTitle">
+          <h3 id="actionTitle">Define the task</h3>
+          <p class="action-help" id="actionHelp"></p>
+          <div id="actionBody"></div>
+        </section>
+      </section>
+
+      <aside class="panel summary" aria-labelledby="summaryTitle">
+        <div class="summary-head"><div><span class="summary-kicker">Live build sheet</span><h2 id="summaryTitle">Student specification</h2></div></div>
+        <dl class="summary-list" id="summaryList"></dl>
+        <div class="readiness"><strong id="readinessTitle">Checking server readiness</strong><p id="readinessText">Runtime capabilities will appear here before you start.</p></div>
+      </aside>
+    </div>
+  </main>
+
+  <footer>Distill Forge trains on your configured infrastructure. Export and redistribution remain subject to your dataset rights, base-model license, and teacher-provider terms.</footer>
+
+  <script>
+  (() => {
+    'use strict';
+
+    const API = '';
+    const STEPS = ['task','dataset','deployment','student','profile','mode','export','review'];
+    const FALLBACK_MODELS = [
+      {key:'tiny', model_id:'Qwen/Qwen2.5-0.5B-Instruct', label:'Qwen 2.5 0.5B', parameters_b:.5, qlora_vram_gb:4, cpu_ram_q4_gb:2, lora_parameters_per_rank:549888, best_for:'classification and narrow assistants'},
+      {key:'compact', model_id:'Qwen/Qwen2.5-1.5B-Instruct', label:'Qwen 2.5 1.5B', parameters_b:1.5, qlora_vram_gb:6, cpu_ram_q4_gb:3, lora_parameters_per_rank:1154048, best_for:'local chat and structured support', recommended:true},
+      {key:'small', model_id:'Qwen/Qwen2.5-3B-Instruct', label:'Qwen 2.5 3B', parameters_b:3, qlora_vram_gb:8, cpu_ram_q4_gb:5, lora_parameters_per_rank:1870848, best_for:'balanced laptop-friendly deployment'},
+      {key:'medium', model_id:'Qwen/Qwen2.5-7B-Instruct', label:'Qwen 2.5 7B', parameters_b:7, qlora_vram_gb:14, cpu_ram_q4_gb:9, lora_parameters_per_rank:2523136, best_for:'domain reasoning and higher-quality support'},
+      {key:'large', model_id:'Qwen/Qwen2.5-14B-Instruct', label:'Qwen 2.5 14B', parameters_b:14, qlora_vram_gb:24, cpu_ram_q4_gb:16, lora_parameters_per_rank:4300800, best_for:'quality-first server deployment'}
+    ];
+    const FALLBACK_PROFILES = [
+      {key:'fast', label:'Fast', peft_mode:'qlora', lora_r:8, epochs:2, max_seq_len:1024, description:'Quick experiment, smallest adapter'},
+      {key:'balanced', label:'Balanced', peft_mode:'qlora', lora_r:16, epochs:3, max_seq_len:2048, description:'Recommended starting point'},
+      {key:'quality', label:'High quality', peft_mode:'qlora', lora_r:32, epochs:4, max_seq_len:4096, description:'More capacity and context'}
+    ];
+    const FALLBACK_FORMATS = [
+      {id:'adapter', label:'LoRA adapter ZIP', runtime:'PEFT / Transformers'},
+      {id:'safetensors', label:'Merged safetensors ZIP', runtime:'vLLM / TGI'},
+      {id:'gguf:Q4_K_M', label:'GGUF Q4_K_M', runtime:'llama.cpp / Ollama / LM Studio'},
+      {id:'gguf:Q5_K_M', label:'GGUF Q5_K_M', runtime:'llama.cpp / Ollama / LM Studio'},
+      {id:'gguf:Q8_0', label:'GGUF Q8_0', runtime:'llama.cpp / Ollama / LM Studio'}
+    ];
+    const DEPLOYMENTS = {
+      laptop: ['Laptop / desktop','Prefer compact GGUF for local inference'],
+      server: ['GPU server','Prefer adapter or merged safetensors'],
+      edge: ['Edge / constrained','Prefer the smallest student and Q4 GGUF']
+    };
+    const PIPELINE = ['uploaded','validating','generating_teacher_data','training','evaluating','exporting'];
+
+    const state = {
+      api:'checking', system:null, models:FALLBACK_MODELS, profiles:FALLBACK_PROFILES, formatCatalog:FALLBACK_FORMATS,
+      step:'task', task:'', file:null, dataset:null, deployment:'', studentKey:'compact', profileKey:'balanced',
+      peftMode:'qlora', loraR:16, epochs:3, maxSeqLen:2048, mode:'sft', teacherProvider:'dataset', teacherModel:'',
+      formats:new Set(['gguf:Q4_K_M','adapter']), terms:false, jobId:null, jobState:null, pollTimer:null, pollErrors:0,
+      editing:false, readyAnnounced:false, jobConfig:null
+    };
+
+    const byId = id => document.getElementById(id);
+    const log = byId('messageLog');
+    const body = byId('actionBody');
+    const actionTitle = byId('actionTitle');
+    const actionHelp = byId('actionHelp');
+
+    function make(tag, className, text) {
+      const el = document.createElement(tag);
+      if (className) el.className = className;
+      if (text !== undefined) el.textContent = String(text);
+      return el;
+    }
+    function button(text, className='btn') {
+      const el = make('button', className, text); el.type = 'button'; return el;
+    }
+    function appendMessage(role, text) {
+      const article = make('article', `message ${role}`);
+      const avatar = make('div','avatar', role === 'assistant' ? 'DF' : 'YOU'); avatar.setAttribute('aria-hidden','true');
+      const bubble = make('div','bubble');
+      bubble.append(make('span','speaker',role === 'assistant' ? 'Forge guide' : 'You'), make('p','',text));
+      article.append(avatar,bubble); log.append(article); log.scrollTop = log.scrollHeight;
+    }
+    function note(text, kind='status-note') { const el = make('p',kind,text); el.setAttribute('role', kind === 'error-note' ? 'alert' : 'status'); return el; }
+    function field(labelText, control) {
+      const wrap=make('div','field'); const label=make('label','',labelText); if(control.id) label.htmlFor=control.id; wrap.append(label,control); return wrap;
+    }
+    function option(value,text) { const el=document.createElement('option'); el.value=value; el.textContent=text; return el; }
+    function formatNumber(value) { return new Intl.NumberFormat(undefined,{maximumFractionDigits:1}).format(value); }
+    function selectedModel() { return state.models.find(item => item.key === state.studentKey) || state.models[0]; }
+    function estimatedTrainable() {
+      const perRank = Number(selectedModel()?.lora_parameters_per_rank || 0);
+      return perRank * Number(state.loraR || 0);
+    }
+    function selectedProfile() { return state.profiles.find(item => item.key === state.profileKey) || state.profiles[0]; }
+
+    function setStep(step, prompt, editing=false) {
+      state.step=step; state.editing=editing; state.terms=false;
+      if(prompt) appendMessage('assistant',prompt);
+      renderStep(); renderSummary();
+      setTimeout(() => { const focusable=body.querySelector('textarea,input,button,select,[tabindex]'); if(focusable) focusable.focus(); }, 0);
+    }
+    function advance(next,prompt) { setStep(state.editing ? 'review' : next, state.editing ? 'Updated. Here is the revised build sheet.' : prompt, false); }
+    function updateProgress() {
+      const index=STEPS.indexOf(state.step);
+      const value=index < 0 ? 100 : ((index+1)/STEPS.length)*100;
+      byId('progressFill').style.width=`${value}%`;
+      byId('stepLabel').textContent=index < 0 ? 'Build in progress' : `Step ${index+1} of ${STEPS.length}`;
+    }
+
+    function renderStep() {
+      body.replaceChildren(); updateProgress();
+      const renderers={task:renderTask,dataset:renderDataset,deployment:renderDeployment,student:renderStudent,profile:renderProfile,mode:renderMode,export:renderExport,review:renderReview,job:renderJob};
+      (renderers[state.step] || renderTask)();
+    }
+
+    function renderTask() {
+      actionTitle.textContent='Define the task'; actionHelp.textContent='Use one clear sentence (maximum 120 characters).';
+      const form=document.createElement('form');
+      const input=document.createElement('textarea'); input.id='taskInput'; input.maxLength=120; input.required=true; input.value=state.task; input.placeholder='Example: Answer appliance support questions using our approved troubleshooting style.';
+      const count=make('div','step-label',`${input.value.length}/120`); input.addEventListener('input',()=>count.textContent=`${input.value.length}/120`);
+      const submit=button('Continue with this task','btn primary'); submit.type='submit';
+      form.append(field('What should the student become excellent at?',input),count,make('div','btn-row')); form.lastChild.append(submit);
+      form.addEventListener('submit',e=>{e.preventDefault(); const value=input.value.trim(); if(!value){input.focus();return;} state.task=value; appendMessage('user',value); advance('dataset','Good target. Upload the teacher JSON I should shape into training data.');});
+      body.append(form);
+    }
+
+    function renderDataset() {
+      actionTitle.textContent='Upload teacher data'; actionHelp.textContent='Accepted: JSON arrays containing messages, prompt/response pairs, Alpaca rows, or prompts that still need a teacher.';
+      const input=document.createElement('input'); input.type='file'; input.id='datasetFile'; input.accept='.json,application/json'; input.className='visually-hidden';
+      const zone=make('div','dropzone'); zone.tabIndex=0; zone.setAttribute('role','button'); zone.setAttribute('aria-label','Choose a JSON dataset');
+      zone.append(make('div','', ''));
+      const maxUploadMb=Number(state.system?.max_upload_mb||100);
+      zone.firstChild.append(make('strong','',state.file ? state.file.name : 'Drop JSON here or choose a file'),make('span','', `Maximum ${maxUploadMb} MB · the server performs the authoritative validation`));
+      const status=make('div','');
+      const choose=()=>{input.value='';input.click();}; zone.addEventListener('click',choose); zone.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose();}});
+      ['dragenter','dragover'].forEach(name=>zone.addEventListener(name,e=>{e.preventDefault();zone.classList.add('drag');}));
+      ['dragleave','drop'].forEach(name=>zone.addEventListener(name,e=>{e.preventDefault();zone.classList.remove('drag');}));
+      zone.addEventListener('drop',e=>{const file=e.dataTransfer.files[0];if(file)validateFile(file,status);});
+      input.addEventListener('change',()=>{if(input.files[0])validateFile(input.files[0],status);});
+      body.append(input,zone,status);
+      if(state.dataset) status.append(note(`${state.dataset.valid} of ${state.dataset.total} rows usable · ${state.dataset.dataset_shape || 'mixed'}${state.dataset.serverValidated ? ' · server validated' : ' · local preview only'}`,state.dataset.serverValidated?'success-note':'status-note'));
+    }
+
+    function localDatasetPreview(payload) {
+      let rows=payload; if(!Array.isArray(rows)&&rows&&typeof rows==='object'){for(const key of ['data','records','examples']){if(Array.isArray(rows[key])){rows=rows[key];break;}}}
+      if(!Array.isArray(rows)||!rows.length) throw new Error('Top-level JSON must be a non-empty array, or contain data, records, or examples.');
+      let needsTeacher=false; const shapes=new Set();
+      rows.forEach(row=>{if(row&&typeof row==='object'){if(Array.isArray(row.messages))shapes.add('chat_messages');else if(row.instruction)shapes.add('alpaca');else if(row.prompt&&(row.response||row.output))shapes.add('prompt_response');else if(row.prompt){shapes.add('prompt_only');needsTeacher=true;}}});
+      return {dataset_shape:shapes.size===1?[...shapes][0]:'mixed',total:rows.length,valid:rows.length,needs_teacher_generation:needsTeacher,warnings:['Local envelope check only'],serverValidated:false};
+    }
+    async function validateFile(file,status) {
+      status.replaceChildren(note('Reading and validating the dataset…'));
+      if(!file.name.toLowerCase().endsWith('.json')){status.replaceChildren(note('Choose a file ending in .json.','error-note'));return;}
+      const maxUploadMb=Number(state.system?.max_upload_mb||100);
+      if(file.size>maxUploadMb*1024*1024){status.replaceChildren(note(`The file is larger than the server's ${maxUploadMb} MB limit.`,'error-note'));return;}
+      try {
+        const payload=JSON.parse(await file.text()); state.file=file;
+        if(state.api!=='online'){
+          state.dataset=localDatasetPreview(payload); appendMessage('user',`Uploaded ${file.name}`); renderSummary();
+          status.replaceChildren(note('Exploration preview complete. Connect the API for authoritative validation and training.','status-note'));
+          setTimeout(()=>advance('deployment','I can preview the shape locally. Next, where will the student run?'),350); return;
+        }
+        const fd=new FormData();fd.append('file',file,file.name);
+        const response=await fetch(`${API}/api/datasets/validate`,{method:'POST',body:fd});
+        if(!response.ok) throw new Error(await responseError(response));
+        const data=await response.json();
+        if(Number(data.valid||0)<1) throw new Error('The server found no usable rows in this dataset.');
+        if(Number(data.train_records||0)<1) throw new Error('Every valid row was removed by the server\'s length or duplicate filters. Add longer, unique training examples.');
+        state.dataset={...data,serverValidated:true}; appendMessage('user',`Uploaded ${file.name}`); renderSummary();
+        const warnings=Array.isArray(data.warnings)?data.warnings.filter(item=>typeof item==='string'):[];
+        const warningText=warnings.length?` Warnings: ${warnings.join(' ')}`:'';
+        setTimeout(()=>advance('deployment',`${data.valid} of ${data.total} rows passed server validation.${warningText} Where will the student run?`),350);
+      } catch(error){state.dataset=null;status.replaceChildren(note(error.message||'Could not validate this JSON.','error-note'));renderSummary();}
+    }
+
+    function renderDeployment() {
+      actionTitle.textContent='Choose the deployment target'; actionHelp.textContent='This guides model and export recommendations; it does not provision serving infrastructure.';
+      const grid=make('div','choice-grid three');
+      Object.entries(DEPLOYMENTS).forEach(([key,[name,description]])=>{const choice=button('',`choice${state.deployment===key?' selected':''}`);choice.append(make('strong','',name),make('span','',description));choice.addEventListener('click',()=>{state.deployment=key;if(key==='server')state.formats=new Set(['adapter','safetensors']);if(key==='edge')state.studentKey='tiny';appendMessage('user',name);advance('student','Now choose the base student. I’ll show its total size and the estimated trainable adapter size separately.');});grid.append(choice);});
+      body.append(grid);
+    }
+
+    function renderStudent() {
+      actionTitle.textContent='Choose the student model'; actionHelp.textContent='Total parameters control capability and runtime size. Only a small adapter subset is trained with LoRA/QLoRA.';
+      const grid=make('div','choice-grid');
+      state.models.forEach(model=>{const choice=button('',`choice${state.studentKey===model.key?' selected':''}`);choice.append(make('strong','',`${model.label || model.model_id} · ${model.parameters_b}B total`),make('span','',`${model.best_for || 'Curated student'} · ~${model.qlora_vram_gb || '?'} GB QLoRA VRAM`));if(model.recommended)choice.append(make('span','tag','Recommended'));choice.addEventListener('click',()=>{state.studentKey=model.key;appendMessage('user',`${model.label || model.model_id} (${model.parameters_b}B)`);advance('profile','Good. Choose how much adapter capacity and context to train.');});grid.append(choice);});
+      body.append(grid);
+    }
+
+    function renderProfile() {
+      actionTitle.textContent='Set the training profile'; actionHelp.textContent='Start from a profile, then adjust the LoRA rank, epochs, and sequence length.';
+      const form=document.createElement('form');
+      const profileGrid=make('div','choice-grid three');
+      state.profiles.forEach(profile=>{const choice=button('',`choice${state.profileKey===profile.key?' selected':''}`);choice.append(make('strong','',profile.label),make('span','',profile.description));choice.addEventListener('click',()=>{state.profileKey=profile.key;state.peftMode=profile.peft_mode;state.loraR=Number(profile.lora_r);state.epochs=Number(profile.epochs);state.maxSeqLen=Number(profile.max_seq_len);renderStep();});profileGrid.append(choice);});
+      const method=document.createElement('select');method.id='peftMode';method.append(option('qlora','QLoRA · lower VRAM'),option('lora','LoRA · full-precision base'));method.value=state.peftMode;
+      const rank=document.createElement('select');rank.id='loraRank';[4,8,16,32,64].forEach(value=>rank.append(option(String(value),`Rank ${value}`)));rank.value=String(state.loraR);
+      const epochs=document.createElement('input');epochs.id='epochs';epochs.type='number';epochs.min='1';epochs.max='10';epochs.step='.5';epochs.value=String(state.epochs);
+      const context=document.createElement('select');context.id='context';[512,1024,2048,4096].forEach(value=>context.append(option(String(value),`${value} tokens`)));context.value=String(state.maxSeqLen);
+      const estimate=note('','estimate');
+      const updateEstimate=()=>{const model=selectedModel();const count=Number(model?.lora_parameters_per_rank||0)*Number(rank.value);estimate.textContent=`Estimate: ${model?.parameters_b||'?'}B total base parameters · ~${formatNumber(count/1e6)}M trainable adapter parameters at rank ${rank.value}. Exact counts appear after model preflight/training.`;};
+      [method,rank,epochs,context].forEach(el=>el.addEventListener('change',updateEstimate));updateEstimate();
+      const rows=make('div','form-row');rows.append(field('Tuning method',method),field('LoRA rank',rank),field('Epochs',epochs),field('Maximum sequence',context));
+      const submit=button('Use this training setup','btn primary');submit.type='submit';const actions=make('div','btn-row');actions.append(submit);
+      form.append(profileGrid,rows,estimate,actions);
+      form.addEventListener('submit',e=>{e.preventDefault();state.peftMode=method.value;state.loraR=Number(rank.value);state.epochs=Number(epochs.value);state.maxSeqLen=Number(context.value);appendMessage('user',`${state.peftMode.toUpperCase()}, rank ${state.loraR}, ${state.epochs} epochs, ${state.maxSeqLen} tokens`);advance('mode','Choose the kind of distillation. Response distillation is the safe default for teacher-generated JSON.');});body.append(form);
+    }
+
+    function renderMode() {
+      actionTitle.textContent='Choose the distillation mode'; actionHelp.textContent='Logit KD needs an open local teacher from the same tokenizer family. Response distillation works with JSON answers or a configured teacher API.';
+      const form=document.createElement('form'); const grid=make('div','choice-grid three');
+      const responseChoice=button('',`choice${state.mode==='sft'?' selected':''}`);responseChoice.append(make('strong','','Response distillation'),make('span','','Fine-tune on teacher answers in JSON; standard SFT.'));
+      const kdChoice=button('',`choice${state.mode==='kd'?' selected':''}`);kdChoice.append(make('strong','','Logit distillation'),make('span','','Match a local open teacher’s token distributions.'));
+      const grpoChoice=button('',`choice${state.mode==='grpo'?' selected':''}`);grpoChoice.append(make('strong','','Reasoning RL (GRPO)'),make('span','','Reinforcement learning using formatting & correctness rewards.'));
+      responseChoice.addEventListener('click',()=>{state.mode='sft';renderStep();});kdChoice.addEventListener('click',()=>{state.mode='kd';state.teacherProvider='local_hf';renderStep();});grpoChoice.addEventListener('click',()=>{state.mode='grpo';renderStep();});grid.append(responseChoice,kdChoice,grpoChoice);
+      const provider=document.createElement('select');provider.id='teacherProvider';
+      const teacher=document.createElement('input');teacher.id='teacherModel';teacher.type='text';teacher.value=state.teacherModel;teacher.placeholder=state.mode==='kd'?'Open teacher model ID (same tokenizer family)':'Exact provider model ID';
+      const teacherRequired=state.mode==='kd'||(state.mode!=='grpo'&&Boolean(state.dataset?.needs_teacher_generation));
+      if(state.mode==='kd'){
+        state.teacherProvider='local_hf';
+        provider.append(option('local_hf','Local Hugging Face model · required for KD'));
+      }else if(teacherRequired){
+        provider.append(option('anthropic','Anthropic API'),option('openai','OpenAI-compatible API'),option('local_hf','Local Hugging Face model'));
+        if(state.teacherProvider==='dataset'||state.teacherProvider==='local_hf'&&!state.system?.teacher_providers?.local_hf){
+          state.teacherProvider=state.system?.teacher_providers?.anthropic?'anthropic':state.system?.teacher_providers?.openai?'openai':'local_hf';
+        }
+      }else{
+        state.teacherProvider='dataset';
+        provider.append(option('dataset','Teacher answers already in JSON'));
+      }
+      provider.value=state.teacherProvider;
+      if(teacherRequired) teacher.required=true;
+      const rows=make('div','form-row');rows.append(field('Teacher provider',provider),field(teacherRequired?'Teacher model (required)':'Teacher model (not needed for paired rows)',teacher));
+      if(!teacherRequired||state.mode==='kd'){provider.disabled=true;}if(!teacherRequired)teacher.disabled=true;
+      const hfToken=document.createElement('input');hfToken.id='hfToken';hfToken.type='password';hfToken.value=state.hfToken||'';hfToken.placeholder='HF token (optional for gated models)';hfToken.addEventListener('input',e=>{state.hfToken=e.target.value.trim();});
+      const rows2=make('div','form-row');rows2.append(field('Hugging Face Token (Optional)',hfToken));
+      const submit=button('Continue to exports','btn primary');submit.type='submit';const actions=make('div','btn-row');actions.append(submit);
+      form.append(grid,rows,rows2,actions);form.addEventListener('submit',e=>{e.preventDefault();state.teacherProvider=!teacherRequired?'dataset':state.mode==='kd'?'local_hf':provider.value;state.teacherModel=teacherRequired?teacher.value.trim():'';if(teacherRequired&&!state.teacherModel){teacher.focus();return;}appendMessage('user',state.mode==='sft'?'Response distillation':state.mode==='grpo'?'Reasoning RL (GRPO)':'Logit knowledge distillation');advance('export','Last design choice: which deployable artifacts should the forge produce?');});body.append(form);
+    }
+
+    function renderExport() {
+      actionTitle.textContent='Choose export formats'; actionHelp.textContent='You may select several. The final screen only links artifacts returned by the server.';
+      const form=document.createElement('form');const grid=make('div','choice-grid');
+      state.formatCatalog.forEach(format=>{const label=make('label','check-card');const input=document.createElement('input');input.type='checkbox';input.value=format.id;input.checked=state.formats.has(format.id);const face=make('span','check-face');face.append(make('strong','',format.label),make('span','',format.runtime||'Downloadable artifact'));label.append(input,face);grid.append(label);});
+      const error=make('div','');const submit=button('Review the build','btn primary');submit.type='submit';const actions=make('div','btn-row');actions.append(submit);
+      form.append(grid,error,actions);form.addEventListener('submit',e=>{e.preventDefault();const chosen=[...form.querySelectorAll('input:checked')].map(input=>input.value);if(!chosen.length){error.replaceChildren(note('Choose at least one export format.','error-note'));return;}state.formats=new Set(chosen);appendMessage('user',chosen.join(', '));setStep('review','Everything is specified. Review server readiness and confirm the rights statement before starting.',false);});body.append(form);
+    }
+
+    function readinessProblems() {
+      const problems=[];if(state.api!=='online')problems.push('Forge API is unavailable');if(!state.dataset?.serverValidated)problems.push('Dataset needs server validation');
+      const system=state.system||{};
+      if(state.peftMode==='qlora'&&system.qlora_training_ready===false)problems.push('QLoRA needs CUDA, torch, Transformers, PEFT, and bitsandbytes');
+      if(state.peftMode==='lora'&&system.lora_training_ready===false)problems.push('LoRA training runtime is unavailable');
+      if([...state.formats].some(id=>id.startsWith('gguf:'))&&system.gguf_export_ready===false)problems.push('GGUF exporter is unavailable');
+      if(state.mode==='kd'&&system.cuda_available===false)problems.push('Logit KD needs a CUDA GPU');
+      if(state.dataset?.needs_teacher_generation&&system.teacher_providers?.[state.teacherProvider]===false)problems.push(`Teacher provider ${state.teacherProvider} is not configured`);
+      if((state.mode==='kd'||state.dataset?.needs_teacher_generation)&&!state.teacherModel)problems.push('Teacher model is required');return problems;
+    }
+    function renderReview() {
+      actionTitle.textContent='Review and authorize'; actionHelp.textContent='Starting a job uses real compute. Offline exploration never creates a job or download.';
+      const model=selectedModel();const profile=selectedProfile();const card=make('div','status-note');
+      card.append(make('strong','',`${model?.label||model?.model_id} · ${model?.parameters_b||'?'}B base`),make('div','',`${state.peftMode.toUpperCase()} rank ${state.loraR} · ${state.epochs} epochs · ${state.maxSeqLen} tokens`),make('div','',`${state.mode.toUpperCase()} · ${[...state.formats].join(', ')}`));
+      const estimate=note(`Estimated trainable adapter: ~${formatNumber(estimatedTrainable()/1e6)}M parameters. Exact base/trainable counts will appear in job details after preflight/training.`,'estimate');
+      const problems=readinessProblems();const readiness=note(problems.length?problems.join(' · '):'Server checks passed for this configuration.',problems.length?'error-note':'success-note');
+      const termsWrap=make('label','terms');const terms=document.createElement('input');terms.type='checkbox';terms.checked=state.terms;terms.setAttribute('aria-describedby','termsCopy');const copy=make('span','', 'I confirm that I may use this dataset, the selected student base, and the teacher outputs/model under their applicable licenses and provider terms.');copy.id='termsCopy';termsWrap.append(terms,copy);
+      const start=button('Start distillation job','btn primary');start.disabled=problems.length>0||!state.terms;terms.addEventListener('change',()=>{state.terms=terms.checked;start.disabled=problems.length>0||!state.terms;renderSummary();});
+      const retry=button('Refresh server readiness','btn secondary');retry.addEventListener('click',async()=>{await checkApi();renderStep();renderSummary();});const actions=make('div','btn-row');actions.append(start,retry);
+      start.addEventListener('click',startJob);body.append(card,estimate,readiness,termsWrap,actions);
+    }
+
+    async function startJob() {
+      const start=body.querySelector('.btn.primary');if(start)start.disabled=true;
+      const pending=note('Submitting the validated specification to the forge…');body.append(pending);
+      try {
+        const fd=new FormData();fd.append('file',state.file,state.file.name);fd.append('task',state.task);fd.append('student_size',state.studentKey);fd.append('mode',state.mode);fd.append('teacher_provider',state.teacherProvider);fd.append('teacher_model',state.teacherModel);fd.append('formats',[...state.formats].join(','));fd.append('peft_mode',state.peftMode);fd.append('lora_r',String(state.loraR));fd.append('epochs',String(state.epochs));fd.append('max_seq_len',String(state.maxSeqLen));fd.append('terms_accepted','true');fd.append('hf_token',state.hfToken||'');
+        const response=await fetch(`${API}/api/jobs`,{method:'POST',body:fd});if(!response.ok)throw new Error(await responseError(response));const data=await response.json();
+        state.jobId=data.job_id;state.jobState=data.state||'uploaded';state.step='job';appendMessage('user','Configuration confirmed — start the real job.');appendMessage('assistant',`Job ${state.jobId} was accepted. I’ll keep this view synchronized with the server.`);renderStep();renderSummary();pollJob();
+      } catch(error){pending.className='error-note';pending.textContent=error.message||'The server rejected the job.';if(start)start.disabled=false;}
+    }
+
+    function renderJob() {
+      actionTitle.textContent=state.jobState==='ready'?'Artifacts ready':'Distillation in progress';actionHelp.textContent=state.jobId?`Job ${state.jobId}`:'Waiting for a job ID';
+      const status=make('p','status-note',humanState(state.jobState||'uploaded'));status.id='jobStatus';status.setAttribute('aria-live','polite');
+      const list=make('ol','pipeline');list.id='pipeline';PIPELINE.forEach(stage=>list.append(make('li','',stage.replaceAll('_',' '))));
+      const details=make('div','');details.id='jobDetails';const artifacts=make('div','artifact-list');artifacts.id='artifacts';body.append(status,list,details,artifacts);updateJobView({state:state.jobState,artifacts:[],config:state.jobConfig||{}});
+    }
+    function humanState(value){return ({uploaded:'Upload accepted; waiting for validation.',validating:'Validating and preparing the dataset.',generating_teacher_data:'Generating missing teacher responses.',training:'Training the student adapter.',evaluating:'Evaluating the tuned student.',exporting:'Merging and packaging requested artifacts.',ready:'Training passed and artifacts are ready.',failed:'The job stopped safely.'})[value]||String(value||'Waiting for status.');}
+    function updateJobView(job) {
+      state.jobState=job.state;state.jobConfig=job.config||state.jobConfig;const status=byId('jobStatus');if(status)status.textContent=job.state==='failed'?(job.error||'The job failed.'):humanState(job.state);
+      const items=byId('pipeline')?.children||[];const index=PIPELINE.indexOf(job.state);[...items].forEach((item,i)=>{item.className='';if(job.state==='ready'||i<index)item.classList.add('done');else if(i===index)item.classList.add(job.state==='failed'?'failed':'active');});
+      const details=byId('jobDetails');if(details&&job.config?.parameter_counts){const counts=job.config.parameter_counts;const total=Number(counts.total_loaded||counts.total_parameters||counts.total||0);const trainable=Number(counts.trainable||counts.trainable_parameters||0);if(total||trainable)details.replaceChildren(note(`Exact parameter count: ${formatNumber(total)} total loaded · ${formatNumber(trainable)} trainable.`,'success-note'));}
+      if(job.state==='ready')renderArtifacts(job.artifacts||[]);
+    }
+    function renderArtifacts(artifacts) {
+      const container=byId('artifacts');if(!container)return;container.replaceChildren();
+      const rows=Array.isArray(artifacts)?artifacts:Object.entries(artifacts||{}).map(([id,value])=>({id,...(typeof value==='object'?value:{})}));
+      if(!rows.length){container.append(note('The job is ready, but the server returned no downloadable artifacts.'));return;}
+      rows.forEach(item=>{const id=typeof item==='string'?item:(item.id||item.key||item.format);if(!id)return;const link=make('a','artifact-link');link.href=typeof item==='object'&&item.download_url?item.download_url:`${API}/api/jobs/${encodeURIComponent(state.jobId)}/download?format=${encodeURIComponent(id)}`;link.append(make('span','',typeof item==='string'?item:(item.label||item.filename||id)),make('span','','Download ↓'));container.append(link);});
+    }
+    async function pollJob() {
+      clearTimeout(state.pollTimer);
+      try {const response=await fetch(`${API}/api/jobs/${encodeURIComponent(state.jobId)}`);if(!response.ok)throw new Error(await responseError(response));const job=await response.json();state.pollErrors=0;updateJobView(job);renderSummary();
+        if(job.state==='ready'){if(!state.readyAnnounced){state.readyAnnounced=true;appendMessage('assistant','The evaluation and export stages completed. Download only the artifacts listed by the server below.');}return;}
+        if(job.state==='failed'){appendMessage('assistant',job.error||'The job stopped safely. Review the server message and adjust the build.');return;}
+        state.pollTimer=setTimeout(pollJob,2000);
+      } catch(error){state.pollErrors+=1;const status=byId('jobStatus');if(status)status.textContent=`Status connection interrupted: ${error.message}`;if(state.pollErrors<4)state.pollTimer=setTimeout(pollJob,3000);else{const retry=button('Retry job status','btn secondary');retry.addEventListener('click',pollJob);body.append(retry);}}
+    }
+
+    function renderSummary() {
+      const list=byId('summaryList');list.replaceChildren();const model=selectedModel();const rows=[
+        ['Task',state.task,'task'],['Dataset',state.file?`${state.file.name} · ${state.dataset?.serverValidated?'validated':'preview only'}`:'Waiting for JSON','dataset'],
+        ['Deployment',state.deployment?DEPLOYMENTS[state.deployment][0]:'Waiting','deployment'],['Student',model&&state.deployment?`${model.label||model.model_id} · ${model.parameters_b}B`:'Waiting','student'],
+        ['Training',state.deployment?`${state.peftMode.toUpperCase()} r${state.loraR} · ~${formatNumber(estimatedTrainable()/1e6)}M estimated trainable`:'Waiting','profile'],
+        ['Distillation',state.deployment?(state.mode==='sft'?'Response distillation':state.mode==='grpo'?'Reasoning RL (GRPO)':'Logit KD'):'Waiting','mode'],['Exports',state.formats.size?[...state.formats].join(', '):'Waiting','export'],
+        ['Job',state.jobId?`${state.jobState} · ${state.jobId}`:'Not started',null]
+      ];
+      rows.forEach(([labelText,value,step])=>{const wrap=make('div','summary-row');wrap.append(make('dt','',labelText),make('dd',String(value).startsWith('Waiting')?'waiting':'',value));if(step&&state.step!=='job'&&value&&!String(value).startsWith('Waiting')){const edit=button('Edit','');edit.setAttribute('aria-label',`Edit ${labelText}`);edit.addEventListener('click',()=>setStep(step,`Let’s revise ${labelText.toLowerCase()}.`,true));wrap.append(edit);}list.append(wrap);});
+      const problems=readinessProblems();byId('readinessTitle').textContent=state.api==='online'?(problems.length?'Setup needs attention':'Server ready for this build'):'Exploration mode';byId('readinessText').textContent=state.api==='online'?(problems.length?problems.join(' · '):'Runtime, dataset, and selected outputs passed the available preflight checks.'):'Training and downloads are disabled until the API reconnects.';
+    }
+
+    async function responseError(response) {const text=await response.text();try{const data=JSON.parse(text);if(typeof data.detail==='string')return data.detail;if(Array.isArray(data.detail))return data.detail.map(item=>item.msg||String(item)).join('; ');return data.error||text;}catch{return text||`Request failed (${response.status})`;}}
+    async function checkApi() {
+      const status=byId('apiStatus');status.className='api-status';status.textContent='Checking forge';
+      const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),3500);
+      try {const [modelsResponse,systemResponse]=await Promise.all([fetch(`${API}/api/models`,{signal:controller.signal}),fetch(`${API}/api/system`,{signal:controller.signal})]);if(!modelsResponse.ok||!systemResponse.ok)throw new Error('API unavailable');const models=await modelsResponse.json();state.system=await systemResponse.json();
+        if(Array.isArray(models.catalog)&&models.catalog.length)state.models=models.catalog;if(Array.isArray(models.profiles)&&models.profiles.length)state.profiles=models.profiles;if(Array.isArray(models.formats)&&models.formats.length)state.formatCatalog=models.formats;state.api='online';status.className='api-status live';status.textContent='Forge connected';byId('offlineBanner').hidden=true;
+      } catch {state.api='offline';state.system=null;status.className='api-status offline';status.textContent='Exploration only';byId('offlineBanner').hidden=false;} finally {clearTimeout(timer);renderSummary();if(state.step==='review')renderStep();}
+    }
+
+    byId('retryApi').addEventListener('click',checkApi);
+    appendMessage('assistant','Welcome to the forge. I’ll collect one decision at a time, validate the JSON on your server, and show the exact model artifacts it produces.');
+    appendMessage('assistant','First: what should the student model become excellent at?');
+    renderStep();renderSummary();checkApi();
+  })();
+  </script>
+</body>
+</html>
