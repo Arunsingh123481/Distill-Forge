@@ -308,7 +308,7 @@ def run(cfg: TrainConfig) -> str:
             raise ValueError(
                 "teacher/student tokenizer IDs do not match exactly — logit-KD "
                 "needs the same tokenizer release; "
-                f"use mode='sft' with teacher_client.py instead"
+                "use mode='sft' with teacher_client.py instead"
             )
         teacher = AutoModelForCausalLM.from_pretrained(
             cfg.teacher_model,

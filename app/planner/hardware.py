@@ -15,7 +15,7 @@ import os
 import platform
 import shutil
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any
 
 from ..observability import get_logger
 

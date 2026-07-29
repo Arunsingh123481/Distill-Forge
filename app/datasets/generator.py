@@ -18,8 +18,8 @@ from __future__ import annotations
 import json
 import random
 import time
-from dataclasses import dataclass, field
-from typing import Any, Callable, Iterator, Optional
+from dataclasses import dataclass
+from typing import Any, Callable, Optional
 
 from ..observability import get_logger
 
@@ -230,13 +230,13 @@ def augment_existing(
     For each record in the input, generates n_variants new records by
     rephrasing the original question.
     """
-    config = config or GeneratorConfig()
     rephrase_system = (
         "You are paraphrasing training data. Given a question and answer, "
         "create a DIFFERENT but equivalent question that tests the same knowledge. "
         "Return ONLY a JSON object with 'question' and 'answer' fields. "
         "Keep the answer identical or very similar to the original."
     )
+    config = config or GeneratorConfig(system_prompt=rephrase_system)
 
     augmented = []
     for record in records:

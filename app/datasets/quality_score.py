@@ -130,7 +130,7 @@ def score_diversity(records: list[dict]) -> DimensionScore:
 
     # Check length diversity
     lengths = [len(_text_from_record(rec).split()) for rec in records]
-    length_std = (sum((l - sum(lengths)/len(lengths))**2 for l in lengths) / len(lengths)) ** 0.5 if lengths else 0
+    length_std = (sum((length_val - sum(lengths)/len(lengths))**2 for length_val in lengths) / len(lengths)) ** 0.5 if lengths else 0
     length_diversity_bonus = min(20, length_std / 5)
     score = min(100, score + length_diversity_bonus)
 
@@ -214,20 +214,20 @@ def score_difficulty_distribution(records: list[dict]) -> DimensionScore:
         return DimensionScore(name="Difficulty Distribution", score=50, details="Cannot assess")
 
     avg_len = sum(lengths) / len(lengths)
-    short = sum(1 for l in lengths if l < avg_len * 0.3)
-    medium = sum(1 for l in lengths if avg_len * 0.3 <= l <= avg_len * 2)
-    long = sum(1 for l in lengths if l > avg_len * 2)
+    n_short = sum(1 for length_val in lengths if length_val < avg_len * 0.3)
+    n_medium = sum(1 for length_val in lengths if avg_len * 0.3 <= length_val <= avg_len * 2)
+    n_long = sum(1 for length_val in lengths if length_val > avg_len * 2)
 
     # Good distribution has records across all ranges
     total = len(lengths)
-    balance = 1 - max(short/total, medium/total, long/total - 0.33, 0)
+    balance = 1 - max(n_short / total, n_medium / total, n_long / total - 0.33, 0)
     score = min(100, balance * 150 + 30)
 
     return DimensionScore(
         name="Difficulty Distribution",
         score=score,
-        details=f"Short: {short}, Medium: {medium}, Long: {long}",
-        metrics={"short": short, "medium": medium, "long": long, "avg_length": round(avg_len, 1)},
+        details=f"Short: {n_short}, Medium: {n_medium}, Long: {n_long}",
+        metrics={"short": n_short, "medium": n_medium, "long": n_long, "avg_length": round(avg_len, 1)},
     )
 
 

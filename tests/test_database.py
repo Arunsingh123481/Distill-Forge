@@ -1,6 +1,5 @@
 """Tests for the database layer (SQLAlchemy models, session management)."""
 import sys
-import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -8,14 +7,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from app.config import AppConfig, DatabaseConfig
 from app.db.database import init_db, create_tables, get_session
 from app.db.models import (
-    Base,
     User,
     RegisteredModel,
     Dataset,
     DatasetVersion,
     TrainingRun,
-    EvaluationRun,
-    ExportArtifact,
     AuditEvent,
 )
 

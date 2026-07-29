@@ -11,7 +11,6 @@ import re
 import sys
 import uuid
 from contextvars import ContextVar
-from typing import Optional
 
 # Context variables for tracing
 request_id_var: ContextVar[str] = ContextVar("request_id", default="")

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import os
 import subprocess
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
 
@@ -143,7 +143,6 @@ def apply_bnb_int8(model, tokenizer=None):
     Requires bitsandbytes to be installed.
     """
     try:
-        import torch
         from transformers import BitsAndBytesConfig
     except ImportError:
         raise RuntimeError("torch and transformers are required for INT8 quantization")
