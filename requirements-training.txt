@@ -1,0 +1,9 @@
+# Optional, CPU/CUDA-agnostic LoRA runtime.
+# Install an appropriate PyTorch build for your machine first when a custom
+# CUDA wheel is required, then install this file.
+torch>=2.2
+transformers>=4.45,<5
+peft>=0.13,<1
+accelerate>=1,<2
+safetensors>=0.4
+sentencepiece>=0.2

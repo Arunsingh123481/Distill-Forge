@@ -1,17 +1,33 @@
-.env
-.venv/
-venv/
+# Python
 __pycache__/
 *.py[cod]
+*.pyd
 .pytest_cache/
 .mypy_cache/
-runs/
-checkpoints/
-*.gguf
-*.safetensors
-*.bin
-*.pt
-*.pth
-*.ckpt
-llama.cpp/
+.ruff_cache/
+.coverage
+htmlcov/
 
+# Project-local environments and secrets
+.venv/
+.env
+
+# Distill Forge runtime state
+data/
+var/
+runs/
+uploads/
+artifacts/
+*.log
+
+# Model and training output
+checkpoints/
+*.safetensors
+*.gguf
+*.bin
+
+# Editors and operating systems
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

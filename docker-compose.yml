@@ -1,26 +1,14 @@
 services:
-  api:
-    build: .
-    init: true
-    shm_size: "8gb"
+  distill-forge:
+    build:
+      context: .
     ports:
-      - "127.0.0.1:8000:8000"
-    env_file: .env
-    volumes:
-      - distill-runs:/srv/runs
-      - ${LLAMA_CPP_DIR:-./llama.cpp}:/opt/llama.cpp
-      - hf-cache:/home/forge/.cache/huggingface
+      - "${DF_PORT:-8000}:8000"
     environment:
-      - LLAMA_CPP_DIR=/opt/llama.cpp
-      - DISTILL_FORGE_RUNS=/srv/runs
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
-
-volumes:
-  hf-cache:
-  distill-runs:
+      DF_HOST: "0.0.0.0"
+      DF_PORT: "8000"
+      DF_DATA_DIR: "/data"
+      DF_OFFLINE: "${DF_OFFLINE:-0}"
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
