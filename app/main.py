@@ -231,6 +231,21 @@ def system_capabilities() -> dict[str, Any]:
     return _system_capabilities()
 
 
+@app.get("/api/hardware")
+def get_hardware_legacy() -> dict[str, Any]:
+    from .planner.hardware import detect_hardware
+    return detect_hardware().to_dict()
+
+
+@app.post("/api/hardware/estimate")
+def estimate_hardware_legacy(payload: dict[str, Any]) -> dict[str, Any]:
+    from .planner.hardware import estimate_training_resources
+    params_b = float(payload.get("model_params_b", payload.get("params", 0.5)))
+    peft = str(payload.get("peft_mode", payload.get("peft", "qlora")))
+    method = str(payload.get("method", "sft"))
+    return estimate_training_resources(model_params_b=params_b, peft_mode=peft, method=method).to_dict()
+
+
 async def _read_upload(file: UploadFile) -> bytes:
     if file.filename and not file.filename.lower().endswith(".json"):
         raise HTTPException(400, "upload must be a .json file")

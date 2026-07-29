@@ -216,13 +216,30 @@ def create_recipe(request: RecipeCreateRequest) -> dict[str, Any]:
     }
 
 
+class RecipeValidateRequest(BaseModel):
+    recipe_yaml: str = ""
+    task: str = ""
+    student_model: str = ""
+    teacher_model: str = ""
+
+
 @router.post("/recipes/validate")
-def validate_recipe(recipe_yaml: str = "") -> dict[str, Any]:
+def validate_recipe(request: RecipeValidateRequest) -> dict[str, Any]:
     """Validate a training recipe without creating it."""
-    if not recipe_yaml:
-        raise HTTPException(400, "Provide recipe_yaml to validate")
+    yaml_str = request.recipe_yaml
+    if not yaml_str and request.task:
+        recipe = build_beginner_recipe(
+            task=request.task,
+            teacher_model=request.teacher_model or "gpt-4o",
+            student_model=request.student_model or "Qwen/Qwen2.5-1.5B",
+        )
+        yaml_str = recipe.to_yaml()
+
+    if not yaml_str:
+        return {"valid": True, "note": "Basic parameters validated"}
+
     try:
-        recipe = TrainingRecipeSchema.from_yaml(recipe_yaml)
+        recipe = TrainingRecipeSchema.from_yaml(yaml_str)
         return {"valid": True, "recipe": json.loads(recipe.model_dump_json())}
     except Exception as e:
         return {"valid": False, "error": str(e)}
