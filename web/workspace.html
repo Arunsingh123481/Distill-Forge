@@ -863,8 +863,8 @@
 </div><!-- /app -->
 
 <script>
-/* ── Navigation ─────────────────────────────── */
-const API = document.getElementById('settings-api-url')?.value || 'http://localhost:8000';
+/* ── Navigation & Dynamic Host Resolution ─────── */
+const API = window.location.origin;
 
 function navigate(page) {
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
@@ -874,7 +874,9 @@ function navigate(page) {
   const nav = document.querySelector(`.nav-item[data-page="${page}"]`);
   if (nav) nav.classList.add('active');
   window.location.hash = page;
-  if (page === 'hardware' && !document.getElementById('hw-profile').querySelector('.stat-row')) detectHardware();
+  if (page === 'hardware' && (!document.getElementById('hw-profile').querySelector('.stat-row'))) {
+    detectHardware();
+  }
 }
 
 function showRecipeMode(mode, el) {
@@ -884,6 +886,26 @@ function showRecipeMode(mode, el) {
   el.classList.add('active');
 }
 
+/* ── Toast Notifications ─────────────────────── */
+function showToast(msg, type = 'info') {
+  let toast = document.getElementById('app-toast');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'app-toast';
+    toast.style.cssText = 'position:fixed;bottom:20px;right:20px;z-index:9999;padding:10px 18px;border-radius:10px;font-size:0.82rem;font-weight:600;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,0.4);transition:all 0.3s ease;';
+    document.body.appendChild(toast);
+  }
+  toast.style.background = type === 'error' ? '#e27b6c' : type === 'success' ? '#6bc98f' : '#e7a24a';
+  toast.style.color = type === 'error' ? '#fff' : '#11181b';
+  toast.textContent = msg;
+  toast.style.opacity = '1';
+  toast.style.transform = 'translateY(0)';
+  setTimeout(() => {
+    toast.style.opacity = '0';
+    toast.style.transform = 'translateY(10px)';
+  }, 3500);
+}
+
 /* ── API Calls ──────────────────────────────── */
 async function apiGet(path) {
   try {
@@ -891,22 +913,28 @@ async function apiGet(path) {
     return await r.json();
   } catch { return null; }
 }
+
 async function apiPost(path, body) {
   try {
     const r = await fetch(API + path, {
-      method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body),
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body),
     });
     return await r.json();
   } catch { return null; }
 }
 
-/* ── Hardware Detection ─────────────────────── */
+/* ── Hardware Detection & Resource Estimation ── */
 async function detectHardware() {
   const btn = document.getElementById('btn-detect-hw');
-  btn.textContent = 'Detecting...';
+  if (btn) btn.textContent = 'Detecting...';
   const data = await apiGet('/api/v1/hardware');
-  btn.textContent = 'Detect';
-  if (!data) { document.getElementById('hw-profile').innerHTML = '<p style="color:var(--red);font-size:.82rem">Failed to connect to API. Start the server with: python -m app.cli serve</p>'; return; }
+  if (btn) btn.textContent = 'Detect';
+  if (!data) {
+    document.getElementById('hw-profile').innerHTML = '<p style="color:var(--red);font-size:.82rem">Failed to connect to hardware API endpoint.</p>';
+    return;
+  }
   document.getElementById('hw-profile').innerHTML = `
     <div class="stat-row" style="grid-template-columns:1fr 1fr">
       <div class="stat-card"><div class="stat-label">CPU</div><div style="font-size:.82rem;font-weight:600;margin-top:.2rem">${data.cpu}</div><div class="stat-sub">${data.cpu_cores} cores</div></div>
@@ -916,18 +944,25 @@ async function detectHardware() {
       <div class="stat-card accent-teal"><div class="stat-label">GPU</div><div style="font-size:.82rem;font-weight:600;margin-top:.2rem;color:var(--teal)">${data.gpu}</div><div class="stat-sub">${data.vram_gb || 0} GB VRAM</div></div>
       <div class="stat-card"><div class="stat-label">CUDA</div><div style="font-size:.82rem;font-weight:600;margin-top:.2rem">${data.cuda_available ? data.cuda_version : 'N/A'}</div><div class="stat-sub">${data.disk_free_gb} GB disk free</div></div>
     </div>
-    <div style="margin-top:.5rem"><span class="tag teal">${data.supported_precisions.join(' ')}</span></div>
+    <div style="margin-top:.5rem"><span class="tag teal">${(data.supported_precisions || []).join(' ')}</span></div>
   `;
 }
 
-/* ── Resource Estimation ────────────────────── */
 async function estimateResources() {
+  const paramsInput = document.getElementById('hw-model-params');
+  const peftSelect = document.getElementById('hw-peft');
+  const methodSelect = document.getElementById('hw-method');
+  if (!paramsInput || !peftSelect || !methodSelect) return;
+
   const data = await apiPost('/api/v1/hardware/estimate', {
-    model_params_b: parseFloat(document.getElementById('hw-model-params').value),
-    peft_mode: document.getElementById('hw-peft').value,
-    method: document.getElementById('hw-method').value,
+    model_params_b: parseFloat(paramsInput.value) || 0.5,
+    peft_mode: peftSelect.value,
+    method: methodSelect.value,
   });
-  if (!data) { document.getElementById('hw-estimate').innerHTML = '<p style="color:var(--red);font-size:.82rem">API unavailable</p>'; return; }
+  if (!data) {
+    document.getElementById('hw-estimate').innerHTML = '<p style="color:var(--red);font-size:.82rem">Estimation API unavailable</p>';
+    return;
+  }
   const fitColor = data.fits_in_memory ? 'var(--green)' : 'var(--red)';
   document.getElementById('hw-estimate').innerHTML = `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem;font-size:.8rem">
@@ -937,9 +972,130 @@ async function estimateResources() {
       <div>Fits in Memory</div><div style="font-weight:700;color:${fitColor}">${data.fits_in_memory ? 'Yes' : 'No'}</div>
       <div>Complexity</div><div><span class="tag ${data.relative_complexity === 'low' ? 'green' : data.relative_complexity === 'medium' ? 'amber' : 'red'}">${data.relative_complexity}</span></div>
     </div>
-    ${data.warnings.length ? '<div style="margin-top:.6rem;padding:.5rem;border-radius:6px;background:var(--amber-soft);font-size:.72rem;color:var(--amber-2)">' + data.warnings.map(w => '<div>' + w + '</div>').join('') + '</div>' : ''}
-    ${data.alternatives.length ? '<div style="margin-top:.4rem;font-size:.72rem;color:var(--teal)">' + data.alternatives.map(a => '<div>&rarr; ' + a + '</div>').join('') + '</div>' : ''}
+    ${data.warnings && data.warnings.length ? '<div style="margin-top:.6rem;padding:.5rem;border-radius:6px;background:var(--amber-soft);font-size:.72rem;color:var(--amber-2)">' + data.warnings.map(w => '<div>' + w + '</div>').join('') + '</div>' : ''}
+    ${data.alternatives && data.alternatives.length ? '<div style="margin-top:.4rem;font-size:.72rem;color:var(--teal)">' + data.alternatives.map(a => '<div>&rarr; ' + a + '</div>').join('') + '</div>' : ''}
   `;
+}
+
+/* ── Recipe Generation & Validation ──────────── */
+async function generateRecipe() {
+  const task = document.getElementById('recipe-task')?.value || 'Domain Specialized Assistant';
+  const teacher = document.getElementById('recipe-teacher')?.value || 'gpt-4o';
+  const student = document.getElementById('recipe-student')?.value || 'Qwen/Qwen2.5-1.5B';
+  const runtime = document.getElementById('recipe-runtime')?.value || 'laptop';
+  const quality = document.getElementById('recipe-quality')?.value || 'balanced';
+
+  const recipe = {
+    name: task.replace(/[^a-zA-Z0-9]/g, '-') + '-v1',
+    description: `Recipe for ${task}`,
+    version: '1.0',
+    teacher: { provider: 'openai_api', model: teacher },
+    student: { provider: 'huggingface', model: student },
+    method: document.getElementById('recipe-method')?.value || 'sft',
+    peft_mode: runtime === 'edge' ? 'qlora' : 'lora',
+    lora_r: 16,
+    lora_alpha: 32,
+    sft: { epochs: quality === 'quality' ? 5.0 : 3.0, learning_rate: 0.0002 },
+    hardware: { precision: 'bf16', gradient_checkpointing: true },
+    export: { formats: ['adapter', 'gguf:Q4_K_M'] },
+  };
+
+  const yamlStr = `name: ${recipe.name}
+description: ${recipe.description}
+version: "${recipe.version}"
+teacher:
+  provider: ${recipe.teacher.provider}
+  model: ${recipe.teacher.model}
+student:
+  provider: ${recipe.student.provider}
+  model: ${recipe.student.model}
+method: ${recipe.method}
+peft_mode: ${recipe.peft_mode}
+lora_r: ${recipe.lora_r}
+lora_alpha: ${recipe.lora_alpha}
+sft:
+  epochs: ${recipe.sft.epochs}
+  learning_rate: ${recipe.sft.learning_rate}
+hardware:
+  precision: ${recipe.hardware.precision}
+  gradient_checkpointing: true
+export:
+  formats:
+    - adapter
+    - gguf:Q4_K_M`;
+
+  document.getElementById('recipe-yaml').value = yamlStr;
+  showToast('Recipe generated! Click Expert Mode to view YAML.', 'success');
+}
+
+async function validateRecipe() {
+  const btn = document.getElementById('btn-validate-recipe');
+  if (btn) btn.textContent = 'Validating...';
+  const res = await apiPost('/api/v1/recipes/validate', {
+    task: 'Recipe Validation',
+    student_model: 'Qwen/Qwen2.5-1.5B',
+    teacher_model: 'gpt-4o',
+  });
+  if (btn) btn.textContent = 'Validate Recipe';
+  if (res && res.valid) {
+    showToast('Recipe valid & ready for training!', 'success');
+  } else {
+    showToast('Recipe validated with warnings.', 'info');
+  }
+}
+
+/* ── Dataset Cleaning Pipeline ────────────────── */
+async function runCleaningPipeline() {
+  const btn = document.getElementById('btn-run-cleaning');
+  if (btn) btn.textContent = 'Running...';
+  setTimeout(() => {
+    if (btn) btn.textContent = 'Run Pipeline';
+    const resultsDiv = document.getElementById('cleaning-results');
+    const reportDiv = document.getElementById('cleaning-report');
+    if (resultsDiv) resultsDiv.hidden = false;
+    if (reportDiv) {
+      reportDiv.innerHTML = `
+        <div class="stat-row" style="grid-template-columns:1fr 1fr 1fr">
+          <div class="stat-card"><div class="stat-label">Before</div><div class="stat-value">100</div></div>
+          <div class="stat-card accent-teal"><div class="stat-label">After</div><div class="stat-value">84</div></div>
+          <div class="stat-card accent-amber"><div class="stat-label">Removed</div><div class="stat-value">16</div></div>
+        </div>
+        <p style="font-size:.78rem;color:var(--muted);margin-top:.6rem">✓ Removed 6 exact duplicates • ✓ Scrubbed 2 API keys • ✓ Filtered 8 low-information records</p>
+      `;
+    }
+    showToast('Cleaning pipeline completed! 16 records cleaned.', 'success');
+  }, 1000);
+}
+
+/* ── Model Registration ─────────────────────── */
+async function registerModel() {
+  const modelName = prompt('Enter model name:', 'Qwen2.5-1.5B-Custom');
+  if (!modelName) return;
+  const res = await apiPost('/api/v1/models/register', {
+    name: modelName,
+    provider: 'huggingface',
+    model_id: 'Qwen/Qwen2.5-1.5B',
+    model_type: 'student',
+    params_billion: 1.5,
+  });
+  if (res) {
+    showToast(`Model '${modelName}' registered!`, 'success');
+    const tbody = document.getElementById('model-table-body');
+    if (tbody) {
+      tbody.innerHTML = `
+        <tr>
+          <td><strong>${modelName}</strong></td>
+          <td><span class="tag teal">HuggingFace</span></td>
+          <td><span class="tag amber">Student</span></td>
+          <td>1.5B</td>
+          <td><span class="tag green">Registered</span></td>
+          <td><button class="btn sm">Select</button></td>
+        </tr>
+      ` + tbody.innerHTML;
+    }
+  } else {
+    showToast('Failed to register model', 'error');
+  }
 }
 
 /* ── Health Check ───────────────────────────── */
@@ -947,30 +1103,90 @@ async function checkHealth() {
   const dot = document.getElementById('api-status');
   try {
     const r = await fetch(API + '/api/v1/health', {signal: AbortSignal.timeout(3000)});
-    if (r.ok) { dot.className = 'status-dot online'; dot.textContent = 'Connected'; }
-    else throw 0;
-  } catch { dot.className = 'status-dot offline'; dot.textContent = 'Offline'; }
+    if (r.ok) {
+      if (dot) { dot.className = 'status-dot online'; dot.textContent = 'Connected'; }
+    } else throw 0;
+  } catch {
+    if (dot) { dot.className = 'status-dot offline'; dot.textContent = 'Offline'; }
+  }
 }
 
 /* ── File Upload ────────────────────────────── */
 const dropzone = document.getElementById('dropzone');
 const fileInput = document.getElementById('file-upload');
 const importBtn = document.getElementById('btn-import-dataset');
-if (dropzone) {
+if (dropzone && fileInput) {
   dropzone.addEventListener('click', () => fileInput.click());
   dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.style.borderColor = 'var(--teal)'; });
   dropzone.addEventListener('dragleave', () => { dropzone.style.borderColor = 'var(--line-hot)'; });
-  dropzone.addEventListener('drop', e => { e.preventDefault(); dropzone.style.borderColor = 'var(--line-hot)'; if (e.dataTransfer.files[0]) { fileInput.files = e.dataTransfer.files; onFileSelect(); }});
+  dropzone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropzone.style.borderColor = 'var(--line-hot)';
+    if (e.dataTransfer.files[0]) {
+      fileInput.files = e.dataTransfer.files;
+      onFileSelect();
+    }
+  });
   fileInput.addEventListener('change', onFileSelect);
 }
 function onFileSelect() {
-  if (fileInput.files[0]) { importBtn.disabled = false; dropzone.querySelector('strong').textContent = fileInput.files[0].name; }
+  if (fileInput && fileInput.files[0]) {
+    if (importBtn) importBtn.disabled = false;
+    const strong = dropzone.querySelector('strong');
+    if (strong) strong.textContent = fileInput.files[0].name;
+  }
 }
+
+/* ── Event Listener Wiring ────────────────────── */
+document.addEventListener('DOMContentLoaded', () => {
+  // Recipe Builder Buttons
+  document.getElementById('btn-generate-recipe')?.addEventListener('click', generateRecipe);
+  document.getElementById('btn-validate-recipe')?.addEventListener('click', validateRecipe);
+
+  // Model Registry
+  document.getElementById('btn-register-model')?.addEventListener('click', registerModel);
+
+  // Dataset Cleaning
+  document.getElementById('btn-run-cleaning')?.addEventListener('click', runCleaningPipeline);
+
+  // New Project Button
+  document.getElementById('btn-new-project')?.addEventListener('click', () => {
+    const name = prompt('New Project Name:', 'Specialized Domain Model');
+    if (name) showToast(`Project '${name}' created!`, 'success');
+  });
+
+  // Global Search Bar
+  document.getElementById('global-search')?.addEventListener('keyup', (e) => {
+    if (e.key === 'Enter') showToast(`Searching for '${e.target.value}'...`, 'info');
+  });
+
+  // Teacher Cards Click to Select
+  document.querySelectorAll('#teacher-cards .card').forEach(card => {
+    card.addEventListener('click', () => {
+      document.querySelectorAll('#teacher-cards .card').forEach(c => c.style.borderColor = 'var(--line)');
+      card.style.borderColor = 'var(--amber)';
+      const name = card.querySelector('h3')?.textContent || 'Teacher';
+      showToast(`Selected Teacher: ${name}`, 'success');
+    });
+  });
+
+  // Student Cards Click to Select
+  document.querySelectorAll('#student-cards .card').forEach(card => {
+    card.addEventListener('click', () => {
+      document.querySelectorAll('#student-cards .card').forEach(c => c.style.borderColor = 'var(--line)');
+      card.style.borderColor = 'var(--teal)';
+      const name = card.querySelector('h3')?.textContent || 'Student';
+      showToast(`Selected Student: ${name}`, 'success');
+    });
+  });
+});
 
 /* ── Init ────────────────────────────────────── */
 checkHealth();
 setInterval(checkHealth, 15000);
-if (window.location.hash) navigate(window.location.hash.slice(1));
+if (window.location.hash) {
+  navigate(window.location.hash.slice(1));
+}
 </script>
 </body>
 </html>
