@@ -154,7 +154,8 @@ def detect_hardware() -> HardwareProfile:
                 profile.gpu_count = torch.cuda.device_count()
                 profile.gpu_model = torch.cuda.get_device_name(0)
                 props = torch.cuda.get_device_properties(0)
-                profile.vram_gb = props.total_mem / (1024 ** 3)
+                total_bytes = getattr(props, "total_memory", getattr(props, "total_mem", 0))
+                profile.vram_gb = total_bytes / (1024 ** 3)
                 profile.cuda_version = torch.version.cuda or ""
 
                 # Supported precisions
