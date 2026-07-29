@@ -135,9 +135,16 @@ ALLOWED_CONTEXT_LENGTHS = {512, 1024, 2048, 4096}
 
 app = FastAPI(
     title="Distill Forge",
-    description="Chat-guided response distillation and student fine-tuning",
-    version="0.2.0",
+    description="AI model-engineering platform for knowledge distillation and model specialization",
+    version="1.0.0",
 )
+
+# Mount versioned API router
+try:
+    from .api.v1.endpoints import router as v1_router
+    app.include_router(v1_router)
+except ImportError:
+    pass  # v1 endpoints have optional dependencies
 
 cors_origins = [item.strip() for item in os.environ.get("DISTILL_FORGE_CORS_ORIGINS", "").split(",") if item.strip()]
 if cors_origins:
@@ -761,6 +768,18 @@ def _build_steps(run_dir: Path) -> PipelineSteps:
 
 @app.get("/", include_in_schema=False)
 def web_index() -> FileResponse:
+    workspace_path = WEB_DIR / "workspace.html"
+    if workspace_path.exists():
+        return FileResponse(workspace_path, media_type="text/html")
+    return FileResponse(WEB_DIR / "index.html", media_type="text/html")
+
+
+@app.get("/workspace", include_in_schema=False)
+@app.get("/workspace.html", include_in_schema=False)
+def web_workspace() -> FileResponse:
+    workspace_path = WEB_DIR / "workspace.html"
+    if workspace_path.exists():
+        return FileResponse(workspace_path, media_type="text/html")
     return FileResponse(WEB_DIR / "index.html", media_type="text/html")
 
 
@@ -772,3 +791,4 @@ def web_index_alias() -> FileResponse:
 @app.get("/chat.html", include_in_schema=False)
 def web_chat_alias() -> FileResponse:
     return FileResponse(WEB_DIR / "chat.html", media_type="text/html")
+

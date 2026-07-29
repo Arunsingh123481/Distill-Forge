@@ -34,7 +34,7 @@ def test_paired_chat_example_full_pipeline_to_jsonl():
     with tempfile.TemporaryDirectory() as d:
         out_path = Path(d) / "train.jsonl"
         data_pipeline.write_jsonl(out_path, train)
-        lines = out_path.read_text().strip().split("\n")
+        lines = out_path.read_text(encoding="utf-8").strip().split("\n")
         assert len(lines) == len(payload)
         first = json.loads(lines[0])
         assert "messages" in first
